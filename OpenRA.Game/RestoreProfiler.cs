@@ -9,9 +9,12 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Text;
 using OpenRA.Support;
 
 namespace OpenRA
@@ -69,6 +72,9 @@ namespace OpenRA
 		/// <summary>Time spent in the traits that implement ITick, keyed by trait type name.</summary>
 		public static readonly Dictionary<string, long> TraitMs = new();
 
+		/// <summary>Number of trait tick calls, keyed by trait type name.</summary>
+		public static readonly Dictionary<string, long> TraitCalls = new();
+
 		/// <summary>Number of frames between two intermediate snapshots of the profile.</summary>
 		public static int SnapshotInterval = 20000;
 
@@ -88,6 +94,7 @@ namespace OpenRA
 			EffectMs = 0;
 			TraitTotalMs = 0;
 			TraitMs.Clear();
+			TraitCalls.Clear();
 			Enabled = true;
 		}
 
@@ -106,6 +113,9 @@ namespace OpenRA
 		{
 			TraitMs.TryGetValue(trait, out var current);
 			TraitMs[trait] = current + ms;
+
+			TraitCalls.TryGetValue(trait, out var calls);
+			TraitCalls[trait] = calls + 1;
 		}
 
 		/// <summary>
@@ -115,23 +125,51 @@ namespace OpenRA
 		public static void LogSnapshot()
 		{
 			Log.Write("debug", Summary());
-			Log.Write("debug", "Slowest traits: " + SlowestTraits());
+			Log.Write("debug", "Slowest traits: " + SlowestTraits(30));
+
+			// Write the full ranking to a separate file, so that the long tail of the trait
+			// population can be analysed without having to parse the debug log.
+			try
+			{
+				var path = Path.Combine(Platform.SupportDir, "Logs", "restore-traits.csv");
+				var builder = new StringBuilder();
+				builder.AppendLine("trait,total_ms,calls,ns_per_call");
+				foreach (var kvp in TraitMs.OrderByDescending(kvp => kvp.Value))
+				{
+					var calls = TraitCalls.TryGetValue(kvp.Key, out var c) ? c : 0;
+					var nsPerCall = calls > 0 ? (long)(1000000.0 * kvp.Value / calls) : 0;
+					builder.AppendLine($"{kvp.Key},{kvp.Value},{calls},{nsPerCall}");
+				}
+
+				File.WriteAllText(path, builder.ToString());
+			}
+			catch (Exception e)
+			{
+				Log.Write("debug", "Failed to write restore-traits.csv: " + e.Message);
+			}
 		}
 
 		public static string SlowestTraits(int count = 15)
 		{
 			var traits = TraitMs.OrderByDescending(kvp => kvp.Value).Take(count)
-				.Select(kvp => $"{kvp.Key}={kvp.Value}ms")
+				.Select(kvp => $"{kvp.Key}={kvp.Value}ms/{(TraitCalls.TryGetValue(kvp.Key, out var c) ? c : 0)}calls")
 				.ToArray();
 
 			return string.Join(", ", traits);
 		}
 
+		/// <summary>Number of distinct trait types that were ticked.</summary>
+		public static int TraitTypeCount => TraitMs.Count;
+
+		/// <summary>Total number of trait tick calls.</summary>
+		public static long TraitCallCount => TraitCalls.Values.Sum();
+
 		public static string Summary()
 		{
 			return $"Restore profile: frames={Frames} ticks={Ticks} stalled={Ticks - Frames} total={TotalMs}ms"
 				+ $" orders={OrderMs}ms world={WorldTickMs}ms (activities={ActivityMs}ms traits={TraitTotalMs}ms effects={EffectMs}ms)"
-				+ $" ordergen={OrderGeneratorMs}ms tickrender={TickRenderMs}ms lua={LuaMs}ms";
+				+ $" ordergen={OrderGeneratorMs}ms tickrender={TickRenderMs}ms lua={LuaMs}ms"
+				+ $" traittypes={TraitTypeCount} traitcalls={TraitCallCount}";
 		}
 	}
 }
