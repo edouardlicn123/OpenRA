@@ -315,6 +315,15 @@ namespace OpenRA
 
 		static void Initialize(Arguments args)
 		{
+			// Profiling a normal simulation makes it possible to compare the per frame cost of a
+			// regular game with the cost of re-simulating a recorded one.
+			if (Environment.GetEnvironmentVariable("OPENRA_PROFILE") == "1")
+			{
+				RestoreProfiler.AlwaysProfile = true;
+				RestoreProfiler.SnapshotInterval = 3000;
+				RestoreProfiler.Start();
+			}
+
 			var engineDirArg = args.GetValue("Engine.EngineDir", null);
 			if (!string.IsNullOrEmpty(engineDirArg))
 				Platform.OverrideEngineDir(engineDirArg);
@@ -625,7 +634,7 @@ namespace OpenRA
 
 				// While restoring a save we attribute the cost of the re-simulation to the phase
 				// that pays for it, so that the bottleneck can be identified from the log.
-				var profiling = restoringSave && RestoreProfiler.Enabled;
+				var profiling = RestoreProfiler.Enabled;
 				var tickStart = profiling ? RestoreProfiler.Now : 0;
 
 				using (var sample = new PerfSample("tick_time"))

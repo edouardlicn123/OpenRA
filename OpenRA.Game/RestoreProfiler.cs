@@ -24,8 +24,14 @@ namespace OpenRA
 	/// </summary>
 	public static class RestoreProfiler
 	{
-		/// <summary>True while the restore is running and the counters are being collected.</summary>
+		/// <summary>True while the counters are being collected.</summary>
 		public static bool Enabled { get; private set; }
+
+		/// <summary>
+		/// When set, the counters are also collected outside of a save restore, which makes it
+		/// possible to compare the cost of a normal simulation with the cost of a restore.
+		/// </summary>
+		public static bool AlwaysProfile;
 
 		/// <summary>Number of logic ticks attempted while restoring.</summary>
 		public static long Ticks;
@@ -64,7 +70,7 @@ namespace OpenRA
 		public static readonly Dictionary<string, long> TraitMs = new();
 
 		/// <summary>Number of frames between two intermediate snapshots of the profile.</summary>
-		public const int SnapshotInterval = 20000;
+		public static int SnapshotInterval = 20000;
 
 		public static long Now => Stopwatch.GetTimestamp();
 

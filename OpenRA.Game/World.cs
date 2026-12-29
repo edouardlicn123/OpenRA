@@ -430,7 +430,8 @@ namespace OpenRA
 				Log.Write("debug", $"Game save restored in {Game.RunTime - gameSaveRestoreStartTime} ms.");
 				Log.Write("debug", RestoreProfiler.Summary());
 				Log.Write("debug", "Slowest traits: " + RestoreProfiler.SlowestTraits());
-				RestoreProfiler.Stop();
+				if (!RestoreProfiler.AlwaysProfile)
+					RestoreProfiler.Stop();
 				foreach (var kv in gameSaveTraitData)
 				{
 					var tp = TraitDict.ActorsWithTrait<IGameSaveTraitData>()
