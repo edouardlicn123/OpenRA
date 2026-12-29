@@ -319,7 +319,6 @@ namespace OpenRA
 			// regular game with the cost of re-simulating a recorded one.
 			if (Environment.GetEnvironmentVariable("OPENRA_PROFILE") == "1")
 			{
-				RestoreProfiler.AlwaysProfile = true;
 				RestoreProfiler.SnapshotInterval = 3000;
 				RestoreProfiler.Start();
 			}

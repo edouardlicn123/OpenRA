@@ -80,7 +80,8 @@ namespace OpenRA
 
 		public static long Now => Stopwatch.GetTimestamp();
 
-		public static void Start()
+		/// <summary>Resets the counters without changing whether the profiling is enabled.</summary>
+		public static void Reset()
 		{
 			Ticks = 0;
 			Frames = 0;
@@ -95,6 +96,11 @@ namespace OpenRA
 			TraitTotalMs = 0;
 			TraitMs.Clear();
 			TraitCalls.Clear();
+		}
+
+		public static void Start()
+		{
+			Reset();
 			Enabled = true;
 		}
 
