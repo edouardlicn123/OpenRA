@@ -305,11 +305,22 @@ namespace OpenRA
 			public void ApplyToAllTimed(Action<Actor, T> action, string text)
 			{
 				var start = PerfTickLogger.GetTimestamp();
+				var profiling = RestoreProfiler.Enabled;
 				for (var i = 0; i < actors.Count; i++)
 				{
 					var actor = actors[i];
 					var trait = traits[i];
-					action(actor, trait);
+
+					if (profiling)
+					{
+						// Attribute the cost of the trait tick to the trait type, so that the
+						// expensive traits of a long re-simulation can be identified.
+						var traitStart = RestoreProfiler.Now;
+						action(actor, trait);
+						RestoreProfiler.AddTraitMs(trait.GetType().Name, RestoreProfiler.ElapsedMs(traitStart));
+					}
+					else
+						action(actor, trait);
 
 					start = PerfTickLogger.LogLongTick(start, text, trait);
 				}

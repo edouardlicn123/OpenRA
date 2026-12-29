@@ -9,7 +9,10 @@
  */
 #endregion
 
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
+using OpenRA.Support;
 
 namespace OpenRA
 {
@@ -17,7 +20,7 @@ namespace OpenRA
 	/// Collects a per-phase breakdown of the work done while a game save is being restored.
 	/// Restoring a save re-simulates the recorded game from the first frame, so the cost is
 	/// proportional to the length of the recorded game. This makes it possible to attribute
-	/// that cost to the phase that dominates it instead of guessing.
+	/// that cost to the phase and the trait that pays for it instead of guessing.
 	/// </summary>
 	public static class RestoreProfiler
 	{
@@ -48,6 +51,21 @@ namespace OpenRA
 		/// <summary>Time spent inside lua scripts, in milliseconds.</summary>
 		public static long LuaMs;
 
+		/// <summary>Time spent ticking the actor activities, in milliseconds.</summary>
+		public static long ActivityMs;
+
+		/// <summary>Time spent ticking the effects, in milliseconds.</summary>
+		public static long EffectMs;
+
+		/// <summary>Time spent in the traits that implement ITick, in milliseconds.</summary>
+		public static long TraitTotalMs;
+
+		/// <summary>Time spent in the traits that implement ITick, keyed by trait type name.</summary>
+		public static readonly Dictionary<string, long> TraitMs = new();
+
+		/// <summary>Number of frames between two intermediate snapshots of the profile.</summary>
+		public const int SnapshotInterval = 20000;
+
 		public static long Now => Stopwatch.GetTimestamp();
 
 		public static void Start()
@@ -60,6 +78,10 @@ namespace OpenRA
 			OrderGeneratorMs = 0;
 			TickRenderMs = 0;
 			LuaMs = 0;
+			ActivityMs = 0;
+			EffectMs = 0;
+			TraitTotalMs = 0;
+			TraitMs.Clear();
 			Enabled = true;
 		}
 
@@ -74,10 +96,36 @@ namespace OpenRA
 			return (long)((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency);
 		}
 
+		public static void AddTraitMs(string trait, long ms)
+		{
+			TraitMs.TryGetValue(trait, out var current);
+			TraitMs[trait] = current + ms;
+		}
+
+		/// <summary>
+		/// Logs an intermediate snapshot of the profile, so that the hot spots can be identified
+		/// long before a long restore has finished.
+		/// </summary>
+		public static void LogSnapshot()
+		{
+			Log.Write("debug", Summary());
+			Log.Write("debug", "Slowest traits: " + SlowestTraits());
+		}
+
+		public static string SlowestTraits(int count = 15)
+		{
+			var traits = TraitMs.OrderByDescending(kvp => kvp.Value).Take(count)
+				.Select(kvp => $"{kvp.Key}={kvp.Value}ms")
+				.ToArray();
+
+			return string.Join(", ", traits);
+		}
+
 		public static string Summary()
 		{
 			return $"Restore profile: frames={Frames} ticks={Ticks} stalled={Ticks - Frames} total={TotalMs}ms"
-				+ $" orders={OrderMs}ms world={WorldTickMs}ms ordergen={OrderGeneratorMs}ms tickrender={TickRenderMs}ms lua={LuaMs}ms";
+				+ $" orders={OrderMs}ms world={WorldTickMs}ms (activities={ActivityMs}ms traits={TraitTotalMs}ms effects={EffectMs}ms)"
+				+ $" ordergen={OrderGeneratorMs}ms tickrender={TickRenderMs}ms lua={LuaMs}ms";
 		}
 	}
 }

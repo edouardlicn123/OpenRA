@@ -429,6 +429,7 @@ namespace OpenRA
 			{
 				Log.Write("debug", $"Game save restored in {Game.RunTime - gameSaveRestoreStartTime} ms.");
 				Log.Write("debug", RestoreProfiler.Summary());
+				Log.Write("debug", "Slowest traits: " + RestoreProfiler.SlowestTraits());
 				RestoreProfiler.Stop();
 				foreach (var kv in gameSaveTraitData)
 				{
@@ -457,13 +458,25 @@ namespace OpenRA
 			{
 				WorldTick++;
 
+				var profiling = RestoreProfiler.Enabled;
+
+				var activityStart = profiling ? RestoreProfiler.Now : 0;
 				using (new PerfSample("tick_actors"))
 					foreach (var a in actors.Values)
 						a.Tick();
 
-				ApplyToActorsWithTraitTimed<ITick>((actor, trait) => trait.Tick(actor), "Trait");
+				if (profiling)
+					RestoreProfiler.ActivityMs += RestoreProfiler.ElapsedMs(activityStart);
 
+				var traitStart = profiling ? RestoreProfiler.Now : 0;
+				ApplyToActorsWithTraitTimed<ITick>((actor, trait) => trait.Tick(actor), "Trait");
+				if (profiling)
+					RestoreProfiler.TraitTotalMs += RestoreProfiler.ElapsedMs(traitStart);
+
+				var effectStart = profiling ? RestoreProfiler.Now : 0;
 				effects.DoTimed(e => e.Tick(this), "Effect");
+				if (profiling)
+					RestoreProfiler.EffectMs += RestoreProfiler.ElapsedMs(effectStart);
 			}
 
 			while (frameEndActions.Count != 0)

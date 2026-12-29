@@ -668,6 +668,11 @@ namespace OpenRA
 						{
 							RestoreProfiler.WorldTickMs += RestoreProfiler.ElapsedMs(worldTickStart);
 							RestoreProfiler.Frames++;
+
+							// Log an intermediate snapshot so that the hot spots are known long
+							// before a long restore has finished.
+							if (RestoreProfiler.Frames % RestoreProfiler.SnapshotInterval == 0)
+								RestoreProfiler.LogSnapshot();
 						}
 
 						PerfHistory.Tick();
