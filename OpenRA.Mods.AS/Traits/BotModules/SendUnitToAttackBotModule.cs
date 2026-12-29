@@ -87,7 +87,7 @@ namespace OpenRA.Mods.AS.Traits
 		readonly Predicate<Actor> isInvalidActor;
 
 		readonly List<UnitWposWrapper> activeActors = new();
-		readonly List<Actor> stuckActors = new();
+		readonly Dictionary<Actor, int> stuckActors = new();
 
 		readonly List<TraitPair<Disguise>> disguisePairs = new();
 		BitSet<TargetableType> disguiseTypes;
@@ -151,7 +151,12 @@ namespace OpenRA.Mods.AS.Traits
 		void KickStuckTick(IBot bot)
 		{
 			activeActors.RemoveAll(u => unitCannotBeOrderedOrIsIdle(u.Actor));
-			stuckActors.RemoveAll(a => unitCannotBeOrdered(a));
+			foreach (var a in stuckActors.Keys.ToList())
+			{
+				if (unitCannotBeOrdered(a) || stuckActors[a] <= world.WorldTick)
+					stuckActors.Remove(a);
+			}
+
 			for (var i = 0; i < activeActors.Count; i++)
 			{
 				var p = activeActors[i];
@@ -159,7 +164,7 @@ namespace OpenRA.Mods.AS.Traits
 					&& p.Actor.CurrentActivity.ChildActivity.ActivityType == ActivityType.Move
 					&& p.Actor.CenterPosition == p.WPos)
 				{
-					stuckActors.Add(p.Actor);
+					stuckActors[p.Actor] = world.WorldTick + Info.ScanTick * 3;
 					bot.QueueOrder(new Order("Stop", p.Actor, false));
 					activeActors.RemoveAt(i);
 					i--;
@@ -179,7 +184,7 @@ namespace OpenRA.Mods.AS.Traits
 
 			attackActors = world.ActorsHavingTrait<IPositionable>().Where(a =>
 			{
-				if (!unitCannotBeOrderedOrIsBusy(a) && !stuckActors.Contains(a) && Info.ActorTypesAndAttackOptions.TryGetValue(a.Info.Name, out var option))
+				if (!unitCannotBeOrderedOrIsBusy(a) && !stuckActors.ContainsKey(a) && Info.ActorTypesAndAttackOptions.TryGetValue(a.Info.Name, out var option))
 				{
 					if (option.TryGetHealed && TryGetHeal(bot, a))
 						return false;

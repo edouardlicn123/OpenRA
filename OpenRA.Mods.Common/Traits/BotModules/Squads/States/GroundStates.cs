@@ -33,9 +33,12 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			if (!owner.IsTargetValid)
 			{
-				var closestEnemy = owner.SquadManager.FindClosestEnemy(leader);
+				var closestEnemy = owner.SquadManager.FindClosestReachableEnemy(leader);
 				if (closestEnemy == null)
+				{
+					owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsFleeState());
 					return;
+				}
 
 				owner.TargetActor = closestEnemy;
 			}
@@ -45,14 +48,14 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			if (enemyUnits.Count == 0)
 			{
-				Retreat(owner, flee: false, rearm: true, repair: true);
+				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsFleeState());
 				return;
 			}
 
 			if (AttackOrFleeFuzzy.Default.CanAttack(owner.Units.ConvertAll(u => u.Actor), enemyUnits))
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsAttackMoveState());
 			else
-				Retreat(owner, flee: true, rearm: true, repair: true);
+				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsFleeState());
 		}
 
 		public void Deactivate(Squad owner) { }
@@ -90,7 +93,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			if (!owner.IsTargetValid || !CheckReachability(leader.Actor, owner.TargetActor))
 			{
-				var targetActor = owner.SquadManager.FindClosestEnemy(leader.Actor);
+				var targetActor = owner.SquadManager.FindClosestReachableEnemy(leader.Actor);
 				if (targetActor != null)
 					owner.TargetActor = targetActor;
 				else
@@ -167,6 +170,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					if (stopUnits.Count > 0)
 						AIUtils.BotDebug("AI ({0}): Kick ({1}) from squad.", owner.Bot.Player.ClientIndex, stopUnits.Count);
 				}
+
+				if (stopUnits.Count > 0)
+					owner.SquadManager.ReleaseUnits(stopUnits);
 
 				if (owner.Units.Count == 0)
 					return;
@@ -309,7 +315,14 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			// then the squad will gather to a certain leader
 			if (closestEnemy == null)
 			{
-				owner.TargetActor = owner.SquadManager.FindClosestEnemy(leader);
+				var nextTarget = owner.SquadManager.FindClosestReachableEnemy(leader);
+				if (nextTarget == null)
+				{
+					owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsFleeState());
+					return;
+				}
+
+				owner.TargetActor = nextTarget;
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsAttackMoveState());
 				return;
 			}

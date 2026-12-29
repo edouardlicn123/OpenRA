@@ -277,6 +277,58 @@ namespace OpenRA.Mods.Common.Traits
 			return bestTarget;
 		}
 
+		internal Actor FindClosestReachableEnemy(Actor sourceActor)
+		{
+			if (sourceActor == null)
+				return null;
+
+			var mobile = sourceActor.TraitOrDefault<Mobile>();
+			if (mobile == null || sourceActor.Info.HasTraitInfo<AircraftInfo>())
+				return FindClosestEnemy(sourceActor);
+
+			var pathFinder = World.WorldActor.Trait<PathFinder>();
+			var map = World.Map;
+			var sourceCell = map.CellContaining(sourceActor.CenterPosition);
+			var locomotor = mobile.Locomotor;
+
+			var findVisible = false;
+			var bestDist = long.MaxValue;
+			var bestHiddenDist = long.MaxValue;
+			Actor bestTarget = null;
+			Actor bestHiddenTarget = null;
+
+			foreach (var a in World.Actors.Where(a => IsPreferredEnemyUnit(a)))
+			{
+				var isVisible = IsNotHiddenUnit(a);
+				var dist = (a.CenterPosition - sourceActor.CenterPosition).LengthSquared;
+
+				if (isVisible)
+				{
+					if (findVisible && dist >= bestDist)
+						continue;
+				}
+				else if (findVisible || dist >= bestHiddenDist)
+					continue;
+
+				if (!pathFinder.PathExistsForLocomotor(locomotor, sourceCell, map.CellContaining(a.CenterPosition)))
+					continue;
+
+				if (isVisible)
+				{
+					findVisible = true;
+					bestTarget = a;
+					bestDist = dist;
+				}
+				else
+				{
+					bestHiddenTarget = a;
+					bestHiddenDist = dist;
+				}
+			}
+
+			return bestTarget ?? bestHiddenTarget;
+		}
+
 		void CleanSquads()
 		{
 			Squads.RemoveAll(s => !s.IsValid);
@@ -300,6 +352,12 @@ namespace OpenRA.Mods.Common.Traits
 			unitsHangingAroundTheBase.AddRange(squad.Units);
 
 			squad.Units.Clear();
+		}
+
+		internal void ReleaseUnits(IEnumerable<Actor> units)
+		{
+			foreach (var unit in units)
+				activeUnits.Remove(unit);
 		}
 
 		bool skipForAssign = false;

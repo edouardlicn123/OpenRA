@@ -40,7 +40,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					return nearest;
 			}
 
-			return owner.SquadManager.FindClosestEnemy(sourceActor);
+			return owner.SquadManager.FindClosestReachableEnemy(sourceActor);
 		}
 	}
 
@@ -61,7 +61,10 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			{
 				var closestEnemy = FindClosestEnemy(owner, leader);
 				if (closestEnemy == null)
+				{
+					owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
 					return;
+				}
 
 				owner.TargetActor = closestEnemy;
 			}
@@ -71,7 +74,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			if (enemyUnits.Count == 0)
 			{
-				Retreat(owner, flee: false, rearm: true, repair: true);
+				owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
 				return;
 			}
 
@@ -182,6 +185,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					if (stopUnits.Count > 0)
 						AIUtils.BotDebug("AI ({0}): Kick ({1}) from squad.", owner.Bot.Player.ClientIndex, stopUnits.Count);
 				}
+
+				if (stopUnits.Count > 0)
+					owner.SquadManager.ReleaseUnits(stopUnits);
 
 				if (owner.Units.Count == 0)
 					return;
@@ -411,6 +417,6 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsIdleState());
 		}
 
-		public void Deactivate(Squad owner) { }
+		public void Deactivate(Squad owner) { owner.SquadManager.DismissSquad(owner); }
 	}
 }
