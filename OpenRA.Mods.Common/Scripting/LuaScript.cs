@@ -48,7 +48,17 @@ namespace OpenRA.Mods.Common.Scripting
 
 		void ITick.Tick(Actor self)
 		{
+			if (!RestoreProfiler.Enabled)
+			{
+				Context.Tick();
+				return;
+			}
+
+			// While restoring a game save the lua scripts run for every re-simulated frame,
+			// so their cost is tracked separately to show how much of the restore they account for.
+			var start = RestoreProfiler.Now;
 			Context.Tick();
+			RestoreProfiler.LuaMs += RestoreProfiler.ElapsedMs(start);
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)

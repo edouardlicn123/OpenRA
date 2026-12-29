@@ -1,0 +1,83 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The OpenRA Developers and Contributors
+ * This file is part of OpenRA, which is free software and available
+ * to you under the terms of the GNU General Public License as published
+ * by the Free Software Foundation. This file is distributed in an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND.
+ * See COPYING for more information.
+ */
+#endregion
+
+using System.Diagnostics;
+
+namespace OpenRA
+{
+	/// <summary>
+	/// Collects a per-phase breakdown of the work done while a game save is being restored.
+	/// Restoring a save re-simulates the recorded game from the first frame, so the cost is
+	/// proportional to the length of the recorded game. This makes it possible to attribute
+	/// that cost to the phase that dominates it instead of guessing.
+	/// </summary>
+	public static class RestoreProfiler
+	{
+		/// <summary>True while the restore is running and the counters are being collected.</summary>
+		public static bool Enabled { get; private set; }
+
+		/// <summary>Number of logic ticks attempted while restoring.</summary>
+		public static long Ticks;
+
+		/// <summary>Number of simulated frames produced while restoring.</summary>
+		public static long Frames;
+
+		/// <summary>Wall clock time spent inside the logic tick, in milliseconds.</summary>
+		public static long TotalMs;
+
+		/// <summary>Time spent processing the order stream, in milliseconds.</summary>
+		public static long OrderMs;
+
+		/// <summary>Time spent in the world simulation, in milliseconds.</summary>
+		public static long WorldTickMs;
+
+		/// <summary>Time spent in the order generator, in milliseconds.</summary>
+		public static long OrderGeneratorMs;
+
+		/// <summary>Time spent in the render side simulation, in milliseconds.</summary>
+		public static long TickRenderMs;
+
+		/// <summary>Time spent inside lua scripts, in milliseconds.</summary>
+		public static long LuaMs;
+
+		public static long Now => Stopwatch.GetTimestamp();
+
+		public static void Start()
+		{
+			Ticks = 0;
+			Frames = 0;
+			TotalMs = 0;
+			OrderMs = 0;
+			WorldTickMs = 0;
+			OrderGeneratorMs = 0;
+			TickRenderMs = 0;
+			LuaMs = 0;
+			Enabled = true;
+		}
+
+		public static void Stop()
+		{
+			Enabled = false;
+		}
+
+		/// <summary>Returns the elapsed time since <paramref name="start"/> in milliseconds.</summary>
+		public static long ElapsedMs(long start)
+		{
+			return (long)((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency);
+		}
+
+		public static string Summary()
+		{
+			return $"Restore profile: frames={Frames} ticks={Ticks} stalled={Ticks - Frames} total={TotalMs}ms"
+				+ $" orders={OrderMs}ms world={WorldTickMs}ms ordergen={OrderGeneratorMs}ms tickrender={TickRenderMs}ms lua={LuaMs}ms";
+		}
+	}
+}

@@ -274,6 +274,7 @@ namespace OpenRA
 			{
 				wasLoadingGameSave = true;
 				gameSaveRestoreStartTime = Game.RunTime;
+				RestoreProfiler.Start();
 				Game.Sound.DisableAllSounds = true;
 				foreach (var nsr in WorldActor.TraitsImplementing<INotifyGameLoading>())
 					nsr.GameLoading(this);
@@ -427,6 +428,8 @@ namespace OpenRA
 			if (wasLoadingGameSave && !IsLoadingGameSave)
 			{
 				Log.Write("debug", $"Game save restored in {Game.RunTime - gameSaveRestoreStartTime} ms.");
+				Log.Write("debug", RestoreProfiler.Summary());
+				RestoreProfiler.Stop();
 				foreach (var kv in gameSaveTraitData)
 				{
 					var tp = TraitDict.ActorsWithTrait<IGameSaveTraitData>()

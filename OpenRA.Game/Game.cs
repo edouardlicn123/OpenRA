@@ -623,6 +623,11 @@ namespace OpenRA
 				if (orderManager.GameStarted && orderManager.LocalFrameNumber == 0)
 					PerfHistory.Reset(); // Remove history that occurred whilst the new game was loading.
 
+				// While restoring a save we attribute the cost of the re-simulation to the phase
+				// that pays for it, so that the bottleneck can be identified from the log.
+				var profiling = restoringSave && RestoreProfiler.Enabled;
+				var tickStart = profiling ? RestoreProfiler.Now : 0;
+
 				using (var sample = new PerfSample("tick_time"))
 				{
 					if (restoringSave)
@@ -638,21 +643,50 @@ namespace OpenRA
 					{
 						if (orderManager.GameStarted)
 							PerfHistory.Reset(); // Remove old history when a new game starts.
+
+						if (profiling)
+							RestoreProfiler.TotalMs += RestoreProfiler.ElapsedMs(tickStart);
+
 						return;
 					}
 
-					if (orderManager.TryTick())
-					{
-						Sync.RunUnsynced(world, () => world.OrderGenerator.Tick(world));
+					var tryTickStart = profiling ? RestoreProfiler.Now : 0;
+					var didTick = orderManager.TryTick();
+					if (profiling)
+						RestoreProfiler.OrderMs += RestoreProfiler.ElapsedMs(tryTickStart);
 
+					if (didTick)
+					{
+						var orderGeneratorStart = profiling ? RestoreProfiler.Now : 0;
+						Sync.RunUnsynced(world, () => world.OrderGenerator.Tick(world));
+						if (profiling)
+							RestoreProfiler.OrderGeneratorMs += RestoreProfiler.ElapsedMs(orderGeneratorStart);
+
+						var worldTickStart = profiling ? RestoreProfiler.Now : 0;
 						world.Tick();
+						if (profiling)
+						{
+							RestoreProfiler.WorldTickMs += RestoreProfiler.ElapsedMs(worldTickStart);
+							RestoreProfiler.Frames++;
+						}
 
 						PerfHistory.Tick();
 					}
 
 					// Wait until we have done our first world Tick before TickRendering
 					if (orderManager.LocalFrameNumber > 0)
+					{
+						var tickRenderStart = profiling ? RestoreProfiler.Now : 0;
 						Sync.RunUnsynced(world, () => world.TickRender(worldRenderer));
+						if (profiling)
+							RestoreProfiler.TickRenderMs += RestoreProfiler.ElapsedMs(tickRenderStart);
+					}
+				}
+
+				if (profiling)
+				{
+					RestoreProfiler.TotalMs += RestoreProfiler.ElapsedMs(tickStart);
+					RestoreProfiler.Ticks++;
 				}
 
 				benchmark?.Tick(LocalTick);
