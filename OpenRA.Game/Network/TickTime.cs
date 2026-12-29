@@ -36,6 +36,20 @@ namespace OpenRA.Network
 			return tickDelta >= i;
 		}
 
+		/// <summary>
+		/// Advances the tick unconditionally, ignoring the wall clock.
+		/// Used when replaying recorded game state, where the simulation has to catch up
+		/// with a fixed number of frames rather than follow real time.
+		/// </summary>
+		public void ForceAdvance(long tick)
+		{
+			var currentTimestep = timestep();
+			if (currentTimestep == 0)
+				return;
+
+			Value += currentTimestep;
+		}
+
 		public void AdvanceTickTime(long tick)
 		{
 			var tickDelta = tick - Value;

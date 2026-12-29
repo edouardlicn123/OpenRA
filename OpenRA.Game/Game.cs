@@ -605,6 +605,12 @@ namespace OpenRA
 
 			var world = orderManager.World;
 
+			// While restoring a save we are re-simulating a recorded game, so the simulation has
+			// to advance a fixed number of frames rather than follow the wall clock. Running the
+			// logic unthrottled lets the restore finish as fast as the CPU allows instead of
+			// being limited to one simulated frame per millisecond.
+			var restoringSave = world != null && world.IsLoadingGameSave;
+
 			if (Ui.LastTickTime.ShouldAdvance(tick))
 			{
 				Ui.LastTickTime.AdvanceTickTime(tick);
@@ -612,14 +618,17 @@ namespace OpenRA
 				Cursor.Tick();
 			}
 
-			if (orderManager.LastTickTime.ShouldAdvance(tick))
+			if (restoringSave || orderManager.LastTickTime.ShouldAdvance(tick))
 			{
 				if (orderManager.GameStarted && orderManager.LocalFrameNumber == 0)
 					PerfHistory.Reset(); // Remove history that occurred whilst the new game was loading.
 
 				using (var sample = new PerfSample("tick_time"))
 				{
-					orderManager.LastTickTime.AdvanceTickTime(tick);
+					if (restoringSave)
+						orderManager.LastTickTime.ForceAdvance(tick);
+					else
+						orderManager.LastTickTime.AdvanceTickTime(tick);
 
 					Sound.Tick();
 
@@ -786,6 +795,11 @@ namespace OpenRA
 			// than this, then that limit will be used.
 			const int MinReplayFps = 10;
 
+			// Maximum amount of time spent simulating game save restoration before yielding the CPU
+			// back to the main loop so that the loading screen can be redrawn. This bounds how long
+			// the UI can become unresponsive, without limiting the overall restore speed.
+			const int GameSaveRestoreSliceMs = 16;
+
 			// Timestamps for when the next logic and rendering should run
 			var nextLogic = RunTime;
 			var nextRender = RunTime;
@@ -809,10 +823,17 @@ namespace OpenRA
 					renderInterval = 1000 / maxFramerate;
 				}
 
-				// Tick as fast as possible while restoring game saves, capping rendering at 5 FPS
+				// Tick as fast as possible while restoring game saves, capping rendering at 5 FPS.
+				//
+				// Restoring a save re-simulates the recorded order stream from the first frame, so the
+				// amount of work is proportional to the length of the recorded game. Pacing the logic
+				// ticks against the wall clock (logicInterval = 1ms) means the restore cannot run faster
+				// than one simulated frame per millisecond, which dominates the restore time for long
+				// games. Instead we let the logic run unthrottled and only yield the CPU periodically
+				// so that the loading screen can update its progress bar and the process stays responsive.
 				if (OrderManager.World != null && OrderManager.World.IsLoadingGameSave)
 				{
-					logicInterval = 1;
+					logicInterval = 0;
 					renderInterval = 200;
 				}
 
@@ -832,11 +853,26 @@ namespace OpenRA
 					{
 						nextLogic += logicInterval;
 
-						LogicTick();
+						// Restoring a save re-simulates the recorded order stream. Run the logic
+						// as fast as possible and only stop to let the loading screen update, so
+						// that the restore is not limited to one simulated frame per millisecond.
+						if (OrderManager.World != null && OrderManager.World.IsLoadingGameSave)
+						{
+							var restoreDeadline = RunTime + GameSaveRestoreSliceMs;
+							do
+							{
+								LogicTick();
+							}
+							while (RunTime < restoreDeadline && OrderManager.World != null && OrderManager.World.IsLoadingGameSave);
+						}
+						else
+						{
+							LogicTick();
 
-						// Force at least one render per tick during regular gameplay
-						if (OrderManager.World != null && !OrderManager.World.IsLoadingGameSave && !OrderManager.World.IsReplay)
-							renderBeforeNextTick = true;
+							// Force at least one render per tick during regular gameplay
+							if (OrderManager.World != null && !OrderManager.World.IsReplay)
+								renderBeforeNextTick = true;
+						}
 					}
 
 					var haveSomeTimeUntilNextLogic = now < nextLogic;

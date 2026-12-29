@@ -187,6 +187,7 @@ namespace OpenRA
 		public bool RulesContainTemporaryBlocker { get; }
 
 		bool wasLoadingGameSave;
+		long gameSaveRestoreStartTime;
 
 		internal World(string mapUID, ModData modData, OrderManager orderManager, WorldType type)
 		{
@@ -272,6 +273,7 @@ namespace OpenRA
 			if (IsLoadingGameSave)
 			{
 				wasLoadingGameSave = true;
+				gameSaveRestoreStartTime = Game.RunTime;
 				Game.Sound.DisableAllSounds = true;
 				foreach (var nsr in WorldActor.TraitsImplementing<INotifyGameLoading>())
 					nsr.GameLoading(this);
@@ -424,6 +426,7 @@ namespace OpenRA
 		{
 			if (wasLoadingGameSave && !IsLoadingGameSave)
 			{
+				Log.Write("debug", $"Game save restored in {Game.RunTime - gameSaveRestoreStartTime} ms.");
 				foreach (var kv in gameSaveTraitData)
 				{
 					var tp = TraitDict.ActorsWithTrait<IGameSaveTraitData>()
