@@ -19,10 +19,12 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 	class GuerrillaUnitsIdleState : GuerrillaStatesBase, IState
 	{
+		const int MaxIdleFailures = 10;
 		Actor leader;
 		int squadsize;
+		int failedIdleAttempts;
 
-		public void Activate(Squad owner) { }
+		public void Activate(Squad owner) { failedIdleAttempts = 0; }
 
 		public void Tick(Squad owner)
 		{
@@ -40,7 +42,13 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				var closestEnemy = owner.SquadManager.FindClosestReachableEnemy(leader);
 				if (closestEnemy == null)
 				{
-					owner.FuzzyStateMachine.ChangeState(owner, new GuerrillaUnitsFleeState());
+					if (++failedIdleAttempts >= MaxIdleFailures)
+					{
+						owner.FuzzyStateMachine.ChangeState(owner, new GuerrillaUnitsFleeState());
+						return;
+					}
+
+					Retreat(owner, false, true, true);
 					return;
 				}
 
@@ -52,18 +60,32 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			if (enemyUnits.Count == 0)
 			{
-				owner.FuzzyStateMachine.ChangeState(owner, new GuerrillaUnitsFleeState());
+				owner.TargetActor = null;
+				if (++failedIdleAttempts >= MaxIdleFailures)
+				{
+					owner.FuzzyStateMachine.ChangeState(owner, new GuerrillaUnitsFleeState());
+					return;
+				}
+
+				Retreat(owner, false, true, true);
 				return;
 			}
 
 			if (AttackOrFleeFuzzy.Default.CanAttack(owner.Units.ConvertAll(u => u.Actor), enemyUnits))
 			{
 				// We have gathered sufficient units. Attack the nearest enemy unit.
+				failedIdleAttempts = 0;
 				owner.BaseLocation = RandomBuildingLocation(owner);
 				owner.FuzzyStateMachine.ChangeState(owner, new GuerrillaUnitsAttackMoveState());
 			}
 			else
-				owner.FuzzyStateMachine.ChangeState(owner, new GuerrillaUnitsFleeState());
+			{
+				owner.TargetActor = null;
+				if (++failedIdleAttempts >= MaxIdleFailures)
+					owner.FuzzyStateMachine.ChangeState(owner, new GuerrillaUnitsFleeState());
+				else
+					Retreat(owner, true, true, true);
+			}
 		}
 
 		public void Deactivate(Squad owner) { }

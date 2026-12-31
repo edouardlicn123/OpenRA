@@ -46,9 +46,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 	sealed class NavyUnitsIdleState : NavyStateBase, IState
 	{
+		const int MaxIdleFailures = 10;
 		Actor leader;
+		int failedIdleAttempts;
 
-		public void Activate(Squad owner) { }
+		public void Activate(Squad owner) { failedIdleAttempts = 0; }
 
 		public void Tick(Squad owner)
 		{
@@ -62,7 +64,13 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				var closestEnemy = FindClosestEnemy(owner, leader);
 				if (closestEnemy == null)
 				{
-					owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
+					if (++failedIdleAttempts >= MaxIdleFailures)
+					{
+						owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
+						return;
+					}
+
+					Retreat(owner, flee: false, rearm: true, repair: true);
 					return;
 				}
 
@@ -74,17 +82,31 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			if (enemyUnits.Count == 0)
 			{
-				owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
+				owner.TargetActor = null;
+				if (++failedIdleAttempts >= MaxIdleFailures)
+				{
+					owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
+					return;
+				}
+
+				Retreat(owner, flee: false, rearm: true, repair: true);
 				return;
 			}
 
 			if (AttackOrFleeFuzzy.Default.CanAttack(owner.Units.ConvertAll(u => u.Actor), enemyUnits))
 			{
 				// We have gathered sufficient units. Attack the nearest enemy unit.
+				failedIdleAttempts = 0;
 				owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsAttackMoveState());
 			}
 			else
-				owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
+			{
+				owner.TargetActor = null;
+				if (++failedIdleAttempts >= MaxIdleFailures)
+					owner.FuzzyStateMachine.ChangeState(owner, new NavyUnitsFleeState());
+				else
+					Retreat(owner, flee: true, rearm: true, repair: true);
+			}
 		}
 
 		public void Deactivate(Squad owner) { }
